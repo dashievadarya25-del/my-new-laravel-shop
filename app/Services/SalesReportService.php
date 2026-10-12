@@ -4,81 +4,91 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\DailySalesReport;
 use App\Models\Order;
-use Illuminate\Support\Carbon;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 
 class SalesReportService
 {
-    private const SUCCESSFUL_STATUSES = [
-     Order::STATUS_PAID,
-     Order::STATUS_SHIPPED,
-     Order::STATUS_COMPLETED,
+    private const REPORT_DAYS = 7;
+
+    private const SUCCESSFUL_ORDER_STATUSES = [
+        Order::STATUS_PAID,
+        Order::STATUS_SHIPPED,
+        Order::STATUS_COMPLETED,
     ];
 
-    /**
-     * Формирование финансового отчёта за последние 7 календарных дней с непрерывной сеткой дат
-     */
-    public function getLastWeekReport(): array
+    public function refreshRecentReports(): void
     {
-        $startDate = Carbon::now()->subDays(6)->startOfDay();
-        $endDate = Carbon::now()->endOfDay();
-
-        $baseQuery = Order::query()->whereBetween('created_at', [$startDate, $endDate]);
-
-        $ordersCount = (int) (clone $baseQuery)->count();
-
-        $salesCount = (int) (clone $baseQuery)
-            ->whereIn('status', self::SUCCESSFUL_STATUSES)
-            ->count();
-
-        $canceledCount = (int) (clone $baseQuery)
-            ->where('status', Order::STATUS_CANCELED)
-            ->count();
-
-        $revenue = (float) (clone $baseQuery)
-            ->whereIn('status', self::SUCCESSFUL_STATUSES)
-            ->sum('total');
-
-        $dailySalesGrid = [];
-        for ($i = 6; $i >= 0; $i--) {
-            $formattedDate = Carbon::now()->subDays($i)->format('d.m');
-            $dailySalesGrid[$formattedDate] = [
-                'date'       => $formattedDate,
-                'salesCount' => 0,
-                'revenue'    => 0.00
-            ];
+        for ($daysAgo = 0; $daysAgo < self::REPORT_DAYS; $daysAgo++) {
+            $date = now()->startOfDay()->subDays($daysAgo);
+            $this->refreshReportForDate($date);
         }
+    }
 
-        $rawDailyOrders = (clone $baseQuery)
-            ->select('status', 'total', 'created_at')
-            ->orderBy('created_at', 'asc')
+    /**
+     * Пересчёт одного дня с безопасным вычислением среднего чека
+     */
+    public function refreshReportForDate(CarbonInterface $date): DailySalesReport
+    {
+        $startOfDay = $date->copy()->startOfDay();
+        $endOfDay = $date->copy()->endOfDay();
+
+        $ordersQuery = Order::query()->whereBetween('created_at', [$startOfDay, $endOfDay]);
+
+        $ordersCount   = (int) (clone $ordersQuery)->count();
+        $salesCount    = (int) (clone $ordersQuery)->whereIn('status', self::SUCCESSFUL_ORDER_STATUSES)->count();
+        $canceledCount = (int) (clone $ordersQuery)->where('status', Order::STATUS_CANCELED)->count();
+        $revenue       = (float) (clone $ordersQuery)->whereIn('status', self::SUCCESSFUL_ORDER_STATUSES)->sum('total');
+
+        $pendingCount  = (int) (clone $ordersQuery)->where('status', Order::STATUS_PENDING)->count();
+
+        $averageOrderValue = $salesCount > 0 ? ($revenue / $salesCount) : 0.00;
+
+        return DailySalesReport::query()->updateOrCreate(
+            ['report_date' => $date->toDateString()],
+            [
+                'orders_count'        => $ordersCount,
+                'sales_count'         => $salesCount,
+                'pending_count'       => $pendingCount,
+                'revenue'             => $revenue,
+                'average_order_value' => $averageOrderValue,
+                'canceled_count'      => $canceledCount,
+                'calculated_at'       => now(),
+            ]
+        );
+    }
+
+    public function getRecentReports(): Collection
+    {
+        return DailySalesReport::query()
+            ->whereDate('report_date', '>=', now()->subDays(self::REPORT_DAYS - 1)->toDateString())
+            ->orderBy('report_date')
             ->get();
+    }
 
-        $groupedByDay = $rawDailyOrders->groupBy(function (Order $order) {
-            return $order->created_at->format('d.m');
-        });
+    /**
+     * Формирование общего отчёта для Dashboard с расчётом сквозного среднего чека за 7 дней
+     */
+    public function getDashboardReport(): array
+    {
+        $reports = $this->getRecentReports();
 
-        foreach ($groupedByDay as $dateKey => $ordersCollection) {
-            if (isset($dailySalesGrid[$dateKey])) {
-                $daySalesCount = $ordersCollection
-                    ->whereIn('status', self::SUCCESSFUL_STATUSES)
-                    ->count();
+        $totalSales = (int) $reports->sum('sales_count');
+        $totalRevenue = (float) $reports->sum(fn (DailySalesReport $report): float => (float) $report->revenue);
 
-                $dayRevenue = $ordersCollection
-                    ->whereIn('status', self::SUCCESSFUL_STATUSES)
-                    ->sum('total');
-
-                $dailySalesGrid[$dateKey]['salesCount'] = $daySalesCount;
-                $dailySalesGrid[$dateKey]['revenue'] = (float) $dayRevenue;
-            }
-        }
+        $globalAverageOrderValue = $totalSales > 0 ? ($totalRevenue / $totalSales) : 0.00;
 
         return [
-            'ordersCount'   => $ordersCount,
-            'salesCount'    => $salesCount,
-            'revenue'       => $revenue,
-            'canceledCount' => $canceledCount,
-            'dailySales'    => array_values($dailySalesGrid),
+            'orders_count'        => $reports->sum('orders_count'),
+            'sales_count'         => $totalSales,
+            'pending_count'       => $reports->sum('pending_count'),
+            'revenue'             => $totalRevenue,
+            'average_order_value' => $globalAverageOrderValue,
+            'canceled_count'      => $reports->sum('canceled_count'),
+            'daily_reports'       => $reports,
+            'calculated_at'       => $reports->max('calculated_at'),
         ];
     }
 }

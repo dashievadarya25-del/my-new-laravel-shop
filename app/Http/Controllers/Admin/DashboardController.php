@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Controller;
 use App\Services\SalesReportService;
-use Illuminate\Contracts\View\View;
+use Illuminate\View\View;
 
-class DashboardController
+class DashboardController extends Controller
 {
-    public function index(SalesReportService $reportService): View
-    {
+    public function index(
+        SalesReportService $salesReportService
+    ): View {
         return view('admin.dashboard', [
-            'report' => $reportService->getLastWeekReport()
+            'report' => $salesReportService->getDashboardReport(),
         ]);
     }
 }

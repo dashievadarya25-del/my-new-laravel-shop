@@ -1,34 +1,35 @@
 services:
-  web:
-    image: nginx
-    ports:
-      - 82:80
-    volumes:
-      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf
-      - .:/var/www/html
+    web:
+        image: nginx
+        ports:
+            - 82:80
+        volumes:
+            - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf
+            - .:/var/www/html
 
-  php-fpm:
-    build:
-        context: .
-        dockerfile: docker/Dockerfile
-        args:
-            USER_ID: ${UID}
-            GROUP_ID: ${GID}
-    volumes:
-      - .:/var/www/html
-      - ./docker/xdebug.ini:/usr/local/etc/php/conf.d/docker-php-xdebug.ini
-  postgres:
-    image: postgres:17-alpine
-    volumes:
-      - ./docker/postgres/pgdata:/var/lib/postgresql/data
-    environment:
-      - POSTGRES_DB=${DB_DATABASE}
-      - POSTGRES_USER=${DB_USERNAME}
-      - POSTGRES_PASSWORD=${DB_PASSWORD}
-    ports:
-      - 54324:5432
+    php-fpm:
+        build:
+            context: .
+            dockerfile: docker/Dockerfile
+            args:
+                USER_ID: ${UID}
+                GROUP_ID: ${GID}
+        volumes:
+            - .:/var/www/html
+            - ./docker/xdebug.ini:/usr/local/etc/php/conf.d/docker-php-xdebug.ini
 
-  rabbitmq:
+    postgres:
+        image: postgres:17-alpine
+        volumes:
+            - ./docker/postgres/pgdata:/var/lib/postgresql/data
+        environment:
+            - POSTGRES_DB=${DB_DATABASE}
+            - POSTGRES_USER=${DB_USERNAME}
+            - POSTGRES_PASSWORD=${DB_PASSWORD}
+        ports:
+            - 54324:5432
+
+    rabbitmq:
         image: rabbitmq:4-management
         container_name: rabbitmq
         restart: always
@@ -39,3 +40,30 @@ services:
         ports:
             - "5672:5672"
             - "15672:15672"
+
+    scheduler:
+        build:
+            context: .
+            dockerfile: docker/Dockerfile
+        working_dir: /var/www/html
+        command: php artisan schedule:work
+        restart: always
+        volumes:
+            - .:/var/www/html
+        depends_on:
+            - php-fpm
+            - postgres
+            - rabbitmq
+
+    reports-worker:
+        build:
+            context: .
+            dockerfile: docker/Dockerfile
+        working_dir: /var/www/html
+        command: php artisan queue:work rabbitmq --queue=orders.reports.sales --tries=3 --sleep=2
+        restart: always
+        volumes:
+            - .:/var/www/html
+        depends_on:
+            - php-fpm
+            - rabbitmq

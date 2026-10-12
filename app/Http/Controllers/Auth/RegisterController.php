@@ -81,7 +81,7 @@ class RegisterController extends Controller
                 return redirect()->route('verification.notice');
             }
 
-            return redirect()->route('products.index');
+            return redirect()->route('/');
         }
 
         return back()->withErrors(['email' => 'Invalid credentials']);
