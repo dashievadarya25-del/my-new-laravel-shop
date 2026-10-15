@@ -43,12 +43,12 @@ class User extends Authenticatable implements MustVerifyEmail
         //        $this->notify(new \App\Notifications\CustomVerifyEmail());
     }
 
-    public function orders()
+    public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
     }
 
-    public function carts()
+    public function carts(): HasMany
     {
         return $this->hasMany(Cart::class);
     }
