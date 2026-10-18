@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\DTOs;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
 use Spatie\LaravelData\Data;
 
 class ProductDto extends Data
@@ -16,23 +17,39 @@ class ProductDto extends Data
         public string $sku,
         public string $status,
         public ?int $category_id,
-        public $image
+        public ?UploadedFile $image
     ) {
     }
 
     public static function fromRequest(FormRequest $request): self
     {
+        /** @var string $name */
+        $name = $request->validated('name') ?? '';
+
+        /** @var string $sku */
+        $sku = $request->validated('sku') ?? '';
+
+        /** @var string $status */
+        $status = $request->validated('status') ?? '';
+        $file = $request->file('image');
+        $imageInstance = ($file instanceof UploadedFile) ? $file : null;
+
         return new self(
-            name: $request->validated('name'),
+            name: $name,
             price: (float) $request->validated('price'),
             stock: (int) $request->validated('stock'),
-            sku: $request->validated('sku'),
-            status: $request->validated('status'),
+            sku: $sku,
+            status: $status,
             category_id: $request->validated('category_id') ? (int) $request->validated('category_id') : null,
-            image: $request->file('image'),
+            image: $imageInstance,
         );
     }
 
+    /**
+     * Преобразование DTO в массив для передачи в модель/репозиторий.
+     *
+     * @return array{name: string, price: float, stock: int, sku: string, status: string, category_id: int|null}
+     */
     public function toProductData(): array
     {
         return [

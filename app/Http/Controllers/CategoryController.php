@@ -8,6 +8,8 @@ use App\DTOs\ProductFilterDto;
 use App\Http\Requests\ProductFilterRequest;
 use App\Models\Category;
 use App\Services\ProductService;
+use Illuminate\Contracts\View\Factory;
+use Illuminate\Contracts\View\View;
 
 class CategoryController extends Controller
 {
@@ -16,7 +18,7 @@ class CategoryController extends Controller
     ) {
     }
 
-    public function index()
+    public function index(): View|Factory
     {
         $categories = Category::query()
             ->withCount('products')
@@ -26,7 +28,7 @@ class CategoryController extends Controller
         return view('categories.index', compact('categories'));
     }
 
-    public function show(Category $category, ProductFilterRequest $request)
+    public function show(Category $category, ProductFilterRequest $request): View|Factory
     {
         $dto = ProductFilterDto::fromRequest($request);
 

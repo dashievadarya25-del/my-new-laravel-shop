@@ -11,6 +11,9 @@ class SessionCartService
 {
     private const string SESSION_KEY = 'cart.items';
 
+    /**
+     * @return array<int, int>
+     */
     private function getRaw(): array
     {
         $raw = session()->get(self::SESSION_KEY, []);
@@ -34,9 +37,11 @@ class SessionCartService
         return $result;
     }
 
+    /**
+     * @param array<int, int> $raw
+     */
     private function putRaw(array $raw): void
     {
-        // Убрали безопасный оператор ?-> так как хелпер session() в Laravel всегда возвращает объект
         session()->put(self::SESSION_KEY, $raw);
     }
 
@@ -47,6 +52,16 @@ class SessionCartService
         $this->putRaw($raw);
     }
 
+    /**
+     * Получить развернутую структуру элементов корзины с моделями товаров и суммами.
+     *
+     * @return array<int, array{
+     *     product: \App\Models\Product,
+     *     quantity: int,
+     *     unit_price: string,
+     *     subtotal: string
+     * }>
+     */
     public function getItems(): array
     {
         $raw = $this->getRaw();
@@ -67,7 +82,6 @@ class SessionCartService
         foreach ($raw as $productId => $quantity) {
             $product = $products->get((int) $productId);
 
-            // Если товара нет в БД, помечаем, что нужно почистить сессию
             if (!$product) {
                 unset($raw[$productId]);
                 $hasMissingProducts = true;
@@ -86,7 +100,6 @@ class SessionCartService
             ];
         }
 
-        // Синхронизируем сессию один раз, если были удаленные товары
         if ($hasMissingProducts) {
             $this->putRaw($raw);
         }
@@ -101,9 +114,14 @@ class SessionCartService
 
     public function getTotalPrice(): string
     {
+        /** @var numeric-string $total */
         $total = '0.00';
+
         foreach ($this->getItems() as $item) {
-            $total = bcadd($total, $item['subtotal'], 2);
+            /** @var numeric-string $subtotal */
+            $subtotal = $item['subtotal'];
+
+            $total = bcadd($total, $subtotal, 2);
         }
 
         return $total;

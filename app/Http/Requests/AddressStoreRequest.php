@@ -19,6 +19,7 @@ class AddressStoreRequest extends FormRequest
 
     /**
      * Правила валидации для полей адреса.
+     * @return array<string, mixed>
      */
     public function rules(): array
     {

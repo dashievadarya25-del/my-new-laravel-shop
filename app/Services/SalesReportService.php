@@ -60,6 +60,9 @@ class SalesReportService
         );
     }
 
+    /**
+     * @return Collection<int, DailySalesReport>
+     */
     public function getRecentReports(): Collection
     {
         return DailySalesReport::query()
@@ -70,6 +73,17 @@ class SalesReportService
 
     /**
      * Формирование общего отчёта для Dashboard с расчётом сквозного среднего чека за 7 дней
+     *
+     * @return array{
+     *     orders_count: int|float,
+     *     sales_count: int,
+     *     pending_count: int|float,
+     *     revenue: float,
+     *     average_order_value: float,
+     *     canceled_count: int|float,
+     *     daily_reports: \Illuminate\Support\Collection<int, \App\Models\DailySalesReport>,
+     *     calculated_at: string|null
+     * }
      */
     public function getDashboardReport(): array
     {

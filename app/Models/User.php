@@ -13,6 +13,7 @@ use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable implements MustVerifyEmail
 {
+    /** @use HasFactory<\Illuminate\Database\Eloquent\Factories\Factory> */
     use HasFactory;
     use Notifiable;
 
@@ -30,6 +31,9 @@ class User extends Authenticatable implements MustVerifyEmail
         'remember_token',
     ];
 
+    /**
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
@@ -40,25 +44,36 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function sendEmailVerificationNotification(): void
     {
-        //        $this->notify(new \App\Notifications\CustomVerifyEmail());
     }
 
+    /**
+     * @return HasMany<\App\Models\Order, $this>
+     */
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
     }
 
+    /**
+     * @return HasMany<\App\Models\Cart, $this>
+     */
     public function carts(): HasMany
     {
         return $this->hasMany(Cart::class);
     }
 
+    /**
+     * @return HasMany<Address, $this>
+     */
     public function addresses(): HasMany
     {
         return $this->hasMany(Address::class);
     }
 
-    public function roles(): belongsToMany
+    /**
+     * @return BelongsToMany<\App\Models\Role, $this>
+     */
+    public function roles(): BelongsToMany
     {
         return $this->belongsToMany(Role::class);
     }
@@ -68,6 +83,9 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->roles()->where('slug', $role)->exists();
     }
 
+    /**
+     * @param array<int, string> $roles
+     */
     public function hasAnyRole(array $roles): bool
     {
         return $this->roles()->whereIn('slug', $roles)->exists();

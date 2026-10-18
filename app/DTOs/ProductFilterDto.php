@@ -27,11 +27,7 @@ class ProductFilterDto extends Data
             q: $validated['q'] ?? null,
             minPrice: isset($validated['min_price']) ? (int) $validated['min_price'] : null,
             maxPrice: isset($validated['max_price']) ? (int) $validated['max_price'] : null,
-
-            // boolean() удобно для чекбоксов: вернёт true/false
             inStock: $request->boolean('in_stock'),
-
-            // Дефолты
             sort: $validated['sort'] ?? 'new',
             perPage: isset($validated['per_page']) ? (int) $validated['per_page'] : 10,
         );

@@ -41,6 +41,8 @@ class Address extends Model
 
     /**
      * Обратная связь: адрес принадлежит пользователю.
+     *
+     * @return BelongsTo<\App\Models\User, $this>
      */
     public function user(): BelongsTo
     {

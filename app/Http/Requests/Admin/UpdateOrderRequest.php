@@ -15,6 +15,9 @@ class UpdateOrderRequest extends FormRequest
         return auth()->check() && auth()->user()->hasRole('admin');
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function rules(): array
     {
         return [

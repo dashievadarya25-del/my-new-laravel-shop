@@ -41,11 +41,17 @@ class Order extends Model
         'shipping_address'
     ];
 
+    /**
+     * @return HasMany<\App\Models\OrderItem, $this>
+     */
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class);
     }
 
+    /**
+     * @return BelongsTo<\App\Models\User, $this>
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
@@ -53,17 +59,19 @@ class Order extends Model
 
     public function getStatusLabelAttribute(): string
     {
-        return self::STATUS_LABELS[$this->status] ?? $this->status;
+        return self::STATUS_LABELS[$this->status];
     }
 
     public function getPaymentMethodLabelAttribute(): string
     {
-        return self::PAYMENT_METHOD_LABELS[$this->payment_method] ?? $this->payment_method;
+        return self::PAYMENT_METHOD_LABELS[$this->payment_method];
     }
 
     /**
      * Связь с техническими платежами.
      * У одного заказа может быть несколько попыток оплаты (сессий).
+     *
+     * @return HasMany<OrderPayment, $this>
      */
     public function payments(): HasMany
     {

@@ -23,6 +23,10 @@ class ProductService
         return $product;
     }
 
+    /**
+     * @param ProductFilterDto $dto
+     * @return LengthAwarePaginator<int, Product>
+     */
     public function getProducts(ProductFilterDto $dto): LengthAwarePaginator
     {
         $query = Product::query();
@@ -31,13 +35,6 @@ class ProductService
             ? $dto->perPage
             : 10;
 
-        /**
-         * 1) Поиск (базовый)
-         * Ищем по name и sku.
-         *
-         * Важно: оборачиваем OR-условия в where(function),
-         * чтобы они не ломали остальные фильтры.
-         */
         if ($dto->q) {
             $q = $dto->q;
 
@@ -120,14 +117,17 @@ class ProductService
         return (int) (Product::query()->max('price') ?? 0);
     }
 
-    public function getProductsByCategoryId(int $categoryId, ProductFilterDto $dto)
+    /**
+     * @param int $categoryId
+     * @param ProductFilterDto $dto
+     * @return LengthAwarePaginator<int, Product>
+     */
+    public function getProductsByCategoryId(int $categoryId, ProductFilterDto $dto): LengthAwarePaginator
     {
         $query = Product::query()
             ->where('category_id', $categoryId)
             ->with('category');
 
-        // дальше — тот же код поиска, фильтрации и сортировки,
-        // который мы уже реализовали ранее
         if ($dto->q) {
             $q = $dto->q;
 

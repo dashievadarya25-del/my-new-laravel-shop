@@ -55,7 +55,7 @@ class Product extends Model
     }
 
     /**
-     * Связь с категорией товара
+     * @return BelongsTo<\App\Models\Category, $this>
      */
     public function category(): BelongsTo
     {

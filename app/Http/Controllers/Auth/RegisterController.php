@@ -14,11 +14,13 @@ use App\Http\Requests\UpdatePasswordRequest;
 use App\Http\Requests\UpdateProfileRequest;
 use App\Models\Address;
 use App\Services\Auth\UserService;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class RegisterController extends Controller
 {
@@ -81,7 +83,7 @@ class RegisterController extends Controller
                 return redirect()->route('verification.notice');
             }
 
-            return redirect()->route('/');
+            return redirect()->route('home');
         }
 
         return back()->withErrors(['email' => 'Invalid credentials']);
@@ -113,11 +115,13 @@ class RegisterController extends Controller
         return back()->with('status', 'Основной адрес успешно изменен!');
     }
 
+    /**
+     * @throws AuthenticationException
+     */
     public function updateProfile(UpdateProfileRequest $request): RedirectResponse
     {
         $dto = UpdateProfileDto::fromRequest($request);
-        $user = auth()->user();
-        $this->userService->updateProfile($dto, $user);
+        $this->userService->updateProfile($dto);
 
         return redirect()->route('profile.form');
     }
@@ -150,11 +154,22 @@ class RegisterController extends Controller
 
     public function storeAddress(AddressStoreRequest $request): RedirectResponse
     {
+        /** @var \App\Models\User|null $user */
+        $user = Auth::user();
+
+        if ($user === null) {
+            return redirect()->route('login');
+        }
+
+        /** @var array{city: string, street: string, house: string, is_default?: bool} $addressData */
+        $addressData = $request->validated();
+
         $this->userService->createAddress(
-            Auth::user(),
-            $request->validated()
+            $user,
+            $addressData
         );
 
         return back()->with('status', 'Новый адрес успешно добавлен!');
     }
+
 }

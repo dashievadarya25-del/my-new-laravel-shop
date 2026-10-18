@@ -30,7 +30,7 @@ class PaymentReceipt extends Model
     ];
 
     /**
-     * Обратная связь с платежной сессией.
+     * @return BelongsTo<\App\Models\OrderPayment, $this>
      */
     public function payment(): BelongsTo
     {

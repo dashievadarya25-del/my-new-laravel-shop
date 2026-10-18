@@ -63,6 +63,13 @@ class CartController extends Controller
 
     /**
      * Формирует единый массив данных для обычного рендера и AJAX
+     *
+     * @return array{
+     *     items: array<mixed>,
+     *     totalQuantity: int,
+     *     totalPrice: string,
+     *     defaultAddress: \App\Models\Address|null
+     * }
      */
     private function getCartData(): array
     {

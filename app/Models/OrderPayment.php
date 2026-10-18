@@ -7,6 +7,29 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
+
+/**
+ * @property int $id
+ * @property int $order_id
+ * @property string $provider
+ * @property string $status
+ * @property float $amount
+ * @property string $currency
+ * @property string|null $external_payment_id
+ * @property string $idempotence_key
+ * @property string|null $confirmation_url
+ * @property array<string| mixed>|null $request_payload
+ * @property array<string| mixed>|null $response_payload
+ * @property Carbon|null $paid_at
+ * @property Carbon|null $canceled_at
+ * @property string|null $error_message
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ *
+ * @property-read Order $order
+ * @property-read PaymentReceipt|null $receipt
+ */
 
 class OrderPayment extends Model
 {
@@ -38,6 +61,7 @@ class OrderPayment extends Model
 
     /**
      * Связь с заказом (каждый платеж принадлежит конкретному заказу)
+     * @return BelongsTo<\App\Models\Order, $this>
      */
     public function order(): BelongsTo
     {
@@ -45,7 +69,7 @@ class OrderPayment extends Model
     }
 
     /**
-     * Связь с чеком (у одной попытки платежа может быть один фискальный чек)
+     * @return HasOne<\App\Models\PaymentReceipt, $this>
      */
     public function receipt(): HasOne
     {

@@ -21,6 +21,11 @@ class SendRegistrationVerificationJob implements ShouldQueue
 
     public int $tries = 3;
 
+    /**
+     * Интервалы времени (в секундах) перед повторными попытками выполнения задачи.
+     *
+     * @var array<int>
+     */
     public array $backoff = [10, 30, 60];
 
     public function __construct(

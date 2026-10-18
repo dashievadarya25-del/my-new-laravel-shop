@@ -17,6 +17,9 @@ class WelcomeNotification extends Notification
         //
     }
 
+    /**
+     * @return array<int, string>
+     */
     public function via(object $notifiable): array
     {
         return ['mail'];
@@ -27,6 +30,8 @@ class WelcomeNotification extends Notification
      */
     public function toMail(object $notifiable): MailMessage
     {
+        /** @var \App\Models\User $notifiable */
+
         return (new MailMessage())
             ->subject('Добро пожаловать в Laravel Shop!')
             ->greeting('Ура, ' . $notifiable->first_name . '!')
@@ -37,6 +42,9 @@ class WelcomeNotification extends Notification
             ->salutation('С уважением, команда Laravel Shop');
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function toArray(object $notifiable): array
     {
         return [

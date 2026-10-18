@@ -143,7 +143,7 @@ Route::post('/payments/yookassa/webhook', [YookassaController::class, 'webhook']
 
 Route::get('/', function () {
     return view('main');
-});
+})->name('home');
 
 // Временный адрес для ручной проверки: http://localhost:82/test-check/{id_заказа}
 Route::get('/test-check/{order}', function (Order $order, YooKassaPaymentService $paymentService, OrderService $orderService) {

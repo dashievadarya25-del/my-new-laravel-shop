@@ -11,23 +11,29 @@ use Illuminate\Support\Facades\DB;
 class AdminOrderService
 {
     /**
-     * Создание заказа из админки (полностью соответствует вашей логике)
+     * @param array{
+     *     user_id: int,
+     *     status: string,
+     *     total: float|int|string,
+     *     payment_method: string,
+     *     address_id?: int|null,
+     *     shipping_address?: string|null,
+     *     items: array<int, array{product_id: int, quantity: int, price: float|int|string}>
+     * } $data
      */
     public function create(array $data): Order
     {
         return DB::transaction(function () use ($data) {
 
-            // 1. Создаем сам ЗАКАЗ со всеми необходимыми полями
             $order = Order::create([
                 'user_id'          => $data['user_id'],
-                'status'           => $data['status'],         // Например, Order::STATUS_PENDING
-                'total'            => $data['total'],          // Сумма передается из запроса
-                'payment_method'   => $data['payment_method'], // Способ оплаты
+                'status'           => $data['status'],
+                'total'            => $data['total'],
+                'payment_method'   => $data['payment_method'],
                 'address_id'       => $data['address_id'] ?? null,
                 'shipping_address' => $data['shipping_address'] ?? null,
             ]);
 
-            // 2. Создаем отдельно СПИСОК ТОВАРОВ (Позиции создаются отдельно, Заказ ≠ Товар)
             foreach ($data['items'] as $item) {
                 OrderItem::create([
                     'order_id'   => $order->id,

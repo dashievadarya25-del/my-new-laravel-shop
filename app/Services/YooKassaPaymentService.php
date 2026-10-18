@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\OrderPayment;
 use App\Models\PaymentReceipt;
 use Illuminate\Support\Carbon;
@@ -18,6 +19,10 @@ class YooKassaPaymentService
     protected string $baseUrl;
     protected string $currency;
     protected int $timeout;
+
+    /**
+     * @var array<string, mixed>
+     */
     protected array $receiptConfig;
 
     public function __construct()
@@ -105,6 +110,8 @@ class YooKassaPaymentService
 
     /**
      * 2. Обработка Webhook от YooKassa
+     *
+     * @param array<string, mixed> $payload
      */
     public function handleWebhook(array $payload, OrderService $orderService): bool
     {
@@ -115,6 +122,7 @@ class YooKassaPaymentService
             return false;
         }
 
+        /** @var OrderPayment|null $payment */
         $payment = OrderPayment::where('external_payment_id', $object['id'])
             ->where('provider', 'yookassa')
             ->first();
@@ -128,6 +136,8 @@ class YooKassaPaymentService
 
     /**
      * 3. Прямой запрос в API YooKassa для получения актуального статуса платежа
+     *
+     * @return array<string, mixed>|null
      */
     public function fetchPayment(string $externalPaymentId): ?array
     {
@@ -142,7 +152,8 @@ class YooKassaPaymentService
 
     /**
      * 4. Синхронизация локальных статусов на основе переданного состояния от YooKassa
-     * Используется как внутри Webhook, так и при ручном или фоновом обновлении (Polling).
+     *
+     * @param array<string, mixed> $yookassaObject
      */
     public function synchronizePayment(OrderPayment $payment, array $yookassaObject, ?string $event = null, ?OrderService $orderService = null): bool
     {
@@ -187,7 +198,9 @@ class YooKassaPaymentService
     }
 
     /**
-     * 5. Создание локальной записи чека в таблице payment_receipts
+     * 5. Создание чека в БД
+     *
+     * @param array<string, mixed> $receiptPayload
      */
     public function createReceipt(OrderPayment $payment, array $receiptPayload): PaymentReceipt
     {
@@ -203,11 +216,15 @@ class YooKassaPaymentService
     }
 
     /**
-     * Вспомогательный метод: Сборка состава чека по ФЗ-54 под ваши .env параметры
+     * 6. Генерация payload чека для YooKassa
+     *
+     * @return array<string, mixed>
      */
     protected function buildReceiptPayload(Order $order): array
     {
         $items = [];
+
+        /** @var OrderItem $item */
         foreach ($order->items as $item) {
             $items[] = [
                 'description' => Str::limit($item->name ?? "Товар ID {$item->product_id}", 128),

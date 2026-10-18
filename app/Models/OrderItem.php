@@ -16,11 +16,17 @@ class OrderItem extends Model
         'price',
     ];
 
+    /**
+     * @return BelongsTo<\App\Models\Product, $this>
+     */
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'product_id');
     }
 
+    /**
+     * @return BelongsTo<\App\Models\Order, $this>
+     */
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);

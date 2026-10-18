@@ -65,6 +65,10 @@ class UserService
         $address->update(['is_default' => true]);
     }
 
+    /**
+     *
+     * @param array{city: string, street: string, house: string, is_default?: bool} $data
+     */
     public function createAddress(User $user, array $data): Address
     {
         $isFirst = !$user->addresses()->exists();
@@ -74,6 +78,9 @@ class UserService
         );
     }
 
+    /**
+     * @param array{first_name: string, last_name: string, email: string, status: string, role_id?: int} $data
+     */
     public function createFromAdmin(array $data): User
     {
         $user = User::create([
