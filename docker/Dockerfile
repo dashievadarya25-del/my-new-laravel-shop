@@ -17,6 +17,9 @@ RUN apt-get update && apt-get install -y \
     libxml2-dev \
     libcurl4-openssl-dev \
     libonig-dev \
+    # Добавляем инструменты для сборки PECL расширений:
+    autoconf \
+    build-essential \
     && docker-php-ext-configure intl \
     && docker-php-ext-install -j$(nproc) \
         intl \
@@ -30,8 +33,8 @@ RUN apt-get update && apt-get install -y \
         sockets \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Install Xdebug
-RUN pecl install xdebug && docker-php-ext-enable xdebug
+# Install Xdebug and Redis
+RUN pecl install xdebug redis && docker-php-ext-enable xdebug redis
 
 # Install Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer

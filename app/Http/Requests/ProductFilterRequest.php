@@ -26,7 +26,7 @@ class ProductFilterRequest extends FormRequest
 
             'in_stock' => ['nullable'],
 
-            'sort' => ['nullable', 'in:new,price_asc,price_desc,name_asc,name_desc,stock_asc,stock_desc'],
+            'sort' => ['nullable', 'in:relevance,new,price_asc,price_desc,name_asc,name_desc,stock_asc,stock_desc'],
 
             'per_page' => ['nullable', 'in:10,25,50,100'],
         ];

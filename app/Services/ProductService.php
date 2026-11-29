@@ -7,19 +7,66 @@ namespace App\Services;
 use App\DTOs\ProductFilterDto;
 use App\Models\Product;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\LengthAwarePaginator as ConcretePaginator;
+use Illuminate\Support\Facades\Cache;
 
 class ProductService
 {
-    private const array PER_PAGE_OPTIONS = [10, 25, 50, 100];
+    private const array PER_PAGE_OPTIONS = [10,25,50,100];
+    private const string CATALOG_CACHE_VERSION_KEY = 'catalog:products:version';
+    private const int CATALOG_CACHE_TTL = 600;
+
+    public function __construct(
+        private readonly ProductSearchService $search,
+    ) {
+    }
+
+    public function invalidateCatalogCache(): void
+    {
+        if (! Cache::has(self::CATALOG_CACHE_VERSION_KEY)) {
+            Cache::forever(self::CATALOG_CACHE_VERSION_KEY, 1);
+        }
+
+        Cache::increment(self::CATALOG_CACHE_VERSION_KEY);
+    }
+
+    private function catalogCacheVersion(): int
+    {
+        return (int) Cache::rememberForever(self::CATALOG_CACHE_VERSION_KEY, static fn (): int => 1);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function filterCacheParameters(ProductFilterDto $dto, int $perPage, int $page, ?int $categoryId = null): array
+    {
+        return [
+            'q' => $dto->q,
+            'min_price' => $dto->minPrice,
+            'max_price' => $dto->maxPrice,
+            'in_stock' => $dto->inStock,
+            'sort' => $dto->sort,
+            'per_page' => $perPage,
+            'page' => $page,
+            'category_id' => $categoryId,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $parameters
+     */
+    private function catalogCacheKey(string $scope, array $parameters): string
+    {
+        return sprintf(
+            'products:catalog:es-v1:v%d:%s:%s',
+            $this->catalogCacheVersion(),
+            $scope,
+            hash('sha256', json_encode($parameters, JSON_THROW_ON_ERROR)),
+        );
+    }
 
     public function getProductPageData(Product $product): Product
     {
-        // В будущем тут могут быть:
-        // - проверка статуса (active/inactive)
-        // - подгрузка связей
-        // - вычисление скидок
-        // - подготовка DTO / ViewModel
-
         return $product;
     }
 
@@ -29,87 +76,80 @@ class ProductService
      */
     public function getProducts(ProductFilterDto $dto): LengthAwarePaginator
     {
-        $query = Product::query();
-
         $perPage = in_array($dto->perPage, self::PER_PAGE_OPTIONS, true)
             ? $dto->perPage
             : 10;
+        $page = request()->integer('page', 1);
+        $cacheKey = $this->catalogCacheKey('list', $this->filterCacheParameters($dto, $perPage, $page));
 
-        if ($dto->q) {
-            $q = $dto->q;
+        $cached = Cache::remember($cacheKey, self::CATALOG_CACHE_TTL, function () use ($dto, $perPage, $page): array {
+            if ($dto->q !== null && trim($dto->q) !== '') {
+                $paginator = $this->search->search($dto, $perPage, null, $page);
 
-            $query->where(function ($subQuery) use ($q) {
-                $subQuery
-                    ->where('name', 'like', '%' . $q . '%')
-                    ->orWhere('sku', 'like', '%' . $q . '%');
-            });
-        }
+                return [
+                        'items' => array_map(static fn (Product $product): array => $product->getAttributes(), $paginator->items()),
+                        'total' => $paginator->total(),
+                    ];
+            }
 
-        /**
-         * 2) Фильтр по цене
-         */
-        if ($dto->minPrice !== null) {
-            $query->where('price', '>=', $dto->minPrice);
-        }
+            $query = Product::query();
 
-        if ($dto->maxPrice !== null) {
-            $query->where('price', '<=', $dto->maxPrice);
-        }
+            if ($dto->minPrice !== null) {
+                $query->where('price', '>=', $dto->minPrice);
+            }
 
-        /**
-         * 3) Только в наличии
-         */
-        if ($dto->inStock) {
-            $query->where('stock', '>', 0);
-        }
+            if ($dto->maxPrice !== null) {
+                $query->where('price', '<=', $dto->maxPrice);
+            }
 
-        /**
-         * 4) Сортировка (только через whitelist)
-         */
-        switch ($dto->sort) {
-            case 'price_asc':
-                $query->orderBy('price', 'asc');
-                break;
+            if ($dto->inStock) {
+                $query->where('stock', '>', 0);
+            }
 
-            case 'price_desc':
-                $query->orderBy('price', 'desc');
-                break;
+            switch ($dto->sort) {
+                case 'price_asc':
+                    $query->orderBy('price', 'asc');
+                    break;
+                case 'price_desc':
+                    $query->orderBy('price', 'desc');
+                    break;
+                case 'name_asc':
+                    $query->orderBy('name', 'asc');
+                    break;
+                case 'name_desc':
+                    $query->orderBy('name', 'desc');
+                    break;
+                case 'stock_asc':
+                    $query->orderBy('stock', 'asc');
+                    break;
+                case 'stock_desc':
+                    $query->orderBy('stock', 'desc');
+                    break;
+                case 'new':
+                default:
+                    $query->orderByDesc('created_at');
+                    break;
+            }
 
-            case 'name_asc':
-                $query->orderBy('name', 'asc');
-                break;
+            $query->orderByDesc('id');
 
-            case 'name_desc':
-                $query->orderBy('name', 'desc');
-                break;
+            $paginator = $query->paginate($perPage, ['*'], 'page', $page);
 
-            case 'stock_asc':
-                $query->orderBy('stock', 'asc');
-                break;
+            return [
+                'items' => array_map(static fn (Product $product): array => $product->getAttributes(), $paginator->items()),
+                'total' => $paginator->total(),
+            ];
+        });
 
-            case 'stock_desc':
-                $query->orderBy('stock', 'desc');
-                break;
+        $models = Product::hydrate($cached['items']);
 
-            case 'new':
-            default:
-                $query->orderByDesc('created_at');
-                break;
-        }
-
-        /**
-         * Вторичная сортировка (чтобы порядок был стабильным, если значения одинаковые)
-         * Например: два товара с одинаковой ценой.
-         */
-        $query->orderByDesc('id');
-
-        /**
-         * 5) Пагинация + сохранение query string
-         * withQueryString() — чтобы при переключении страниц фильтры НЕ сбрасывались.
-         */
-        return $query
-            ->paginate($perPage)
-            ->withQueryString();
+        return (new ConcretePaginator(
+            $models,
+            $cached['total'],
+            $perPage,
+            $page,
+            ['path' => request()->url()]
+        ))->withQueryString();
     }
 
     public function getMaxProductPrice(): int
@@ -124,86 +164,79 @@ class ProductService
      */
     public function getProductsByCategoryId(int $categoryId, ProductFilterDto $dto): LengthAwarePaginator
     {
-        $query = Product::query()
-            ->where('category_id', $categoryId)
-            ->with('category');
+        $perPage = $dto->perPage;
+        $page = request()->integer('page', 1);
+        $cacheKey = $this->catalogCacheKey('category', $this->filterCacheParameters($dto, $perPage, $page, $categoryId));
 
-        if ($dto->q) {
-            $q = $dto->q;
+        $cached = Cache::remember($cacheKey, self::CATALOG_CACHE_TTL, function () use ($categoryId, $dto, $perPage, $page): array {
+            if ($dto->q !== null && trim($dto->q) !== '') {
+                $paginator = $this->search->search($dto, $perPage, $categoryId, $page);
 
-            $query->where(function ($subQuery) use ($q) {
-                $subQuery
-                    ->where('name', 'like', '%' . $q . '%')
-                    ->orWhere('sku', 'like', '%' . $q . '%');
-            });
-        }
+                return [
+                    'items' => array_map(static fn (Product $product): array => $product->getAttributes(), $paginator->items()),
+                    'total' => $paginator->total(),
+                ];
+            }
 
-        /**
-         * 2) Фильтр по цене
-         */
-        if ($dto->minPrice !== null) {
-            $query->where('price', '>=', $dto->minPrice);
-        }
+            $query = Product::query()
+                ->where('category_id', $categoryId)
+                ->with('category');
 
-        if ($dto->maxPrice !== null) {
-            $query->where('price', '<=', $dto->maxPrice);
-        }
+            if ($dto->minPrice !== null) {
+                $query->where('price', '>=', $dto->minPrice);
+            }
 
-        /**
-         * 3) Только в наличии
-         */
-        if ($dto->inStock) {
-            $query->where('stock', '>', 0);
-        }
+            if ($dto->maxPrice !== null) {
+                $query->where('price', '<=', $dto->maxPrice);
+            }
 
-        /**
-         * 4) Сортировка (только через whitelist)
-         */
-        switch ($dto->sort) {
-            case 'price_asc':
-                $query->orderBy('price', 'asc');
-                break;
+            if ($dto->inStock) {
+                $query->where('stock', '>', 0);
+            }
 
-            case 'price_desc':
-                $query->orderBy('price', 'desc');
-                break;
+            switch ($dto->sort) {
+                case 'price_asc':
+                    $query->orderBy('price', 'asc');
+                    break;
+                case 'price_desc':
+                    $query->orderBy('price', 'desc');
+                    break;
+                case 'name_asc':
+                    $query->orderBy('name', 'asc');
+                    break;
+                case 'name_desc':
+                    $query->orderBy('name', 'desc');
+                    break;
+                case 'stock_asc':
+                    $query->orderBy('stock', 'asc');
+                    break;
+                case 'stock_desc':
+                    $query->orderBy('stock', 'desc');
+                    break;
+                case 'new':
+                default:
+                    $query->orderByDesc('created_at');
+                    break;
+            }
 
-            case 'name_asc':
-                $query->orderBy('name', 'asc');
-                break;
+            $query->orderByDesc('id');
 
-            case 'name_desc':
-                $query->orderBy('name', 'desc');
-                break;
+            $paginator = $query->paginate($perPage, ['*'], 'page', $page);
 
-            case 'stock_asc':
-                $query->orderBy('stock', 'asc');
-                break;
+            return [
+                'items' => array_map(static fn (Product $product): array => $product->getAttributes(), $paginator->items()),
+                'total' => $paginator->total(),
+            ];
+        });
 
-            case 'stock_desc':
-                $query->orderBy('stock', 'desc');
-                break;
+        $models = Product::hydrate($cached['items']);
 
-            case 'new':
-            default:
-                $query->orderByDesc('created_at');
-                break;
-        }
-
-        /**
-         * Вторичная сортировка (чтобы порядок был стабильным, если значения одинаковые)
-         * Например: два товара с одинаковой ценой.
-         */
-        $query->orderByDesc('id');
-
-        /**
-         * 5) Пагинация + сохранение query string
-         * withQueryString() — чтобы при переключении страниц фильтры НЕ сбрасывались.
-         */
-
-        return $query
-            ->paginate($dto->perPage)
-            ->withQueryString();
+        return (new ConcretePaginator(
+            $models,
+            $cached['total'],
+            $perPage,
+            $page,
+            ['path' => request()->url()]
+        ))->withQueryString();
     }
-
 }
