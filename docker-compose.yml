@@ -73,7 +73,10 @@ services:
             - redis
 
     search-worker:
-        image: ${COMPOSE_PROJECT_NAME:-laravel-shop}-php-fpm
+        build:
+            context: .
+            dockerfile: docker/Dockerfile
+        working_dir: /var/www/html
         restart: unless-stopped
         volumes:
             - .:/var/www/html
